@@ -1,0 +1,25 @@
+{
+  "name": "smema-simulasyon",
+  "version": "1.0.0",
+  "description": "SMEMA Simulasyon MongoDB Bağlantı Projesi",
+  "main": "src/app.js",
+  "scripts": {
+    "start": "node src/app.js",
+    "dev": "nodemon src/app.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.3.1",
+    "mongodb": "^6.3.0",
+    "mqtt": "^5.14.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.2"
+  },
+  "keywords": [
+    "mongodb",
+    "simulation",
+    "smema"
+  ],
+  "author": "",
+  "license": "MIT"
+}

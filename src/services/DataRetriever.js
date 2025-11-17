@@ -282,9 +282,27 @@ class DataRetriever {
                 "3C8A1F56856C"  // gw4
             ];
             
-            const filter = { [gatewayField]: { $in: targetGateways } };
+            // 2025-10-09 tarihi için createdAt filtresi oluştur
+            const targetDate = new Date('2025-10-09');
+            const startDate = new Date(targetDate);
+            startDate.setHours(0, 0, 0, 0); // Günün başlangıcı
+            const endDate = new Date(targetDate);
+            endDate.setDate(endDate.getDate() + 1); // Bir sonraki günün başlangıcı
+            endDate.setHours(0, 0, 0, 0);
+
+            const createdAtFilter = {
+                createdAt: {
+                    $gte: startDate,
+                    $lt: endDate
+                }
+            };
+            
+            const filter = { 
+                [gatewayField]: { $in: targetGateways },
+                ...createdAtFilter
+            };
             const allData = await this.mongoConnection.getAllRecords('smema_raw_logs', filter, { [sortField]: 1 });
-            console.log(`📋 Hedef gateway'lerden ${allData.length} kayıt getirildi`);
+            console.log(`📋 Hedef gateway'lerden ${allData.length} kayıt getirildi (2025-10-09)`);
             
             // Gateway bazında grupla
             const gatewayGroups = {};

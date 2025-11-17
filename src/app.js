@@ -126,18 +126,41 @@ class App {
                 console.log(`   ${index}: ${gw}`);
             });
 
+            // 2025-10-09 tarihi için createdAt filtresi oluştur
+            const targetDate = new Date('2025-10-09');
+            const startDate = new Date(targetDate);
+            startDate.setHours(0, 0, 0, 0); // Günün başlangıcı
+            const endDate = new Date(targetDate);
+            endDate.setDate(endDate.getDate() + 1); // Bir sonraki günün başlangıcı
+            endDate.setHours(0, 0, 0, 0);
+
+            console.log(`📅 Tarih filtresi: ${startDate.toISOString()} - ${endDate.toISOString()}`);
+
+            // createdAt filtresi
+            const createdAtFilter = {
+                createdAt: {
+                    $gte: startDate,
+                    $lt: endDate
+                }
+            };
+
             // Her gateway için veri sayısını kontrol et
             for (const gateway of targetGateways) {
-                const gatewayData = await this.dataRetriever.getSMEMARawLogs({ gm: gateway });
-                console.log(`📊 Gateway ${gateway}: ${gatewayData.length} kayıt`);
+                const filter = { 
+                    gm: gateway,
+                    ...createdAtFilter
+                };
+                const gatewayData = await this.dataRetriever.getSMEMARawLogs(filter);
+                console.log(`📊 Gateway ${gateway}: ${gatewayData.length} kayıt (2025-10-09)`);
             }
 
             // Tüm hedef gateway'lerin toplam verisini çek
             const allTargetData = await this.dataRetriever.getSMEMARawLogs({ 
-                gm: { $in: targetGateways } 
+                gm: { $in: targetGateways },
+                ...createdAtFilter
             });
 
-            console.log(`\n✅ Toplam hedef gateway verisi: ${allTargetData.length} kayıt`);
+            console.log(`\n✅ Toplam hedef gateway verisi: ${allTargetData.length} kayıt (2025-10-09)`);
             console.log('🎯 Sadece bu gateway\'lerin verileri ile çalışılacak');
 
         } catch (error) {
@@ -259,27 +282,54 @@ class App {
                 return;
             }
 
-            // C4DEE2AA79A8 için ilk 10 mesajı 1 sn arayla gönder
-            const gateway = 'C4DEE2AA79A8';
-            const testData = result.filteredData.filter(d => d.gm === gateway).slice(0, 10);
-            console.log(`🧪 Test modu: Gateway ${gateway} için ${testData.length} mesaj gönderilecek (1 sn arayla)`);
-            console.log(`📋 İlk 10 timestamp:`, testData.map(d => d.timestamp));
+            // C4DEE2AA79A8 gateway'i için tüm filtrelenmiş kayıtları al
+            const targetGateway = 'C4DEE2AA79A8';
+            const gatewayRecords = result.filteredData.filter(record => record.gm === targetGateway);
+            
+            console.log(`📋 Toplam ${result.filteredData.length} filtrelenmiş kayıt var`);
+            console.log(`📡 Gateway ${targetGateway} için ${gatewayRecords.length} kayıt bulundu`);
+            console.log(`📤 Tüm ${gatewayRecords.length} kayıt MQTT'ye gönderilecek (1 sn arayla)`);
+            
+            if (gatewayRecords.length === 0) {
+                console.log(`⚠️  Gateway ${targetGateway} için filtrelenmiş kayıt bulunamadı!`);
+                await this.mqttClient.disconnect();
+                return;
+            }
+            
+            let successCount = 0;
+            let errorCount = 0;
+            const errorDetails = [];
             
             // Manuel olarak 1 sn arayla mesaj gönder
-            for (let i = 0; i < testData.length; i++) {
-                const data = testData[i];
-                console.log(`📤 Test mesaj ${i + 1}/${testData.length} gönderiliyor...`);
-                await this.mqttClient.publishSMEMAData(data, 'test/smema');
-                if (i < testData.length - 1) {
+            for (let i = 0; i < gatewayRecords.length; i++) {
+                const data = { ...gatewayRecords[i] }; // Veriyi kopyala
+                // smema_in6 değerini 1 yap
+                data.smema_in6 = 1;
+                
+                try {
+                    console.log(`\n📤 Mesaj ${i + 1}/${gatewayRecords.length} gönderiliyor...`);
+                    console.log(`   Gateway: ${data.gm}, Timestamp: ${data.timestamp}`);
+                    console.log(`   SMEMA6 değeri 1 olarak ayarlandı (orijinal: ${gatewayRecords[i].smema_in6})`);
+                    await this.mqttClient.publishSMEMAData(data, 'test/smema');
+                    successCount++;
+                    console.log(`   ✅ Başarılı`);
+                } catch (error) {
+                    errorCount++;
+                    const errorMsg = `Mesaj ${i + 1} hatası: ${error.message}`;
+                    errorDetails.push(errorMsg);
+                    console.error(`   ❌ ${errorMsg}`);
+                }
+                
+                if (i < gatewayRecords.length - 1) {
                     await new Promise(resolve => setTimeout(resolve, 1000)); // 1 saniye bekle
                 }
             }
             
             const mqttResult = {
-                total: testData.length,
-                success: testData.length,
-                errors: 0,
-                errorDetails: []
+                total: gatewayRecords.length,
+                success: successCount,
+                errors: errorCount,
+                errorDetails: errorDetails
             };
 
             console.log('\n📊 MQTT Gönderim Sonuçları:');

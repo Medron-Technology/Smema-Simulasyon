@@ -135,9 +135,9 @@ class MQTTClient {
      * @example
      * await mqttClient.publishSMEMAData(record, 'smema');
      */
-    async publishSMEMAData(smemaData, topicPrefix = 'smema') {
+    async publishSMEMAData(smemaData, topicPrefix = 'smema', isTest = false) {
         try {
-            const topic = `${topicPrefix}/gateway/packet`;
+            const topic = isTest ? `${topicPrefix}/gateway/packet/test` : `${topicPrefix}/gateway/packet`;
             
             // SMEMA verisini temizle ve sadece gerekli alanları gönder
             const cleanData = {
@@ -171,7 +171,7 @@ class MQTTClient {
      * @example
      * const result = await mqttClient.publishBulkSMEMAData(filteredData, 'smema', 100);
      */
-    async publishBulkSMEMAData(smemaDataList, topicPrefix = 'smema', delayMs = 100) {
+    async publishBulkSMEMAData(smemaDataList, topicPrefix = 'smema', delayMs = 100, isTest = false) {
         try {
             console.log(`📤 ${smemaDataList.length} SMEMA verisi MQTT ile gönderiliyor...`);
             
@@ -183,7 +183,7 @@ class MQTTClient {
                 const smemaData = smemaDataList[i];
                 
                 try {
-                    const success = await this.publishSMEMAData(smemaData, topicPrefix);
+                    const success = await this.publishSMEMAData(smemaData, topicPrefix, isTest);
                     
                     if (success) {
                         successCount++;

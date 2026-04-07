@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node src/scripts/convertMongoExport.js \"c:/Users/Samet Demir/OneDrive - Medron Medikal Teknolojiler San Tic A.Ş/Masaüstü/sample_iotrack.smema_raw_logs.json\")",
+      "Bash(node -e \":*)"
+    ]
+  }
+}

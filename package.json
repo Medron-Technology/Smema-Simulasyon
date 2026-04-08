@@ -9,10 +9,14 @@
     "scenario": "node src/scenarios/runner.js",
     "scenario:normal": "node src/scenarios/runner.js -s normal",
     "scenario:dry": "node src/scenarios/runner.js --dry-run",
-    "scenario:new": "node src/scenarios/wizard.js"
+    "scenario:new": "node src/scenarios/wizard.js",
+    "server": "node src/server.js",
+    "server:dev": "nodemon src/server.js"
   },
   "dependencies": {
+    "cors": "^2.8.5",
     "dotenv": "^16.3.1",
+    "express": "^4.19.2",
     "minimist": "^1.2.8",
     "mongodb": "^6.3.0",
     "mqtt": "^5.14.1"

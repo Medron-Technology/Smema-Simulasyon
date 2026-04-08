@@ -10,11 +10,11 @@ class MQTTClient {
         this.client = null;
         this.isConnected = false;
         this.connectionOptions = {
-            host: '134.122.68.112',
-            port: 1883,
-            username: 'admin',
-            password: 'admin',
-            clientId: 'smema-simulator',
+            host: process.env.MQTT_BROKER_HOST || '134.122.68.112',
+            port: Number(process.env.MQTT_BROKER_PORT) || 1883,
+            username: process.env.MQTT_BROKER_USERNAME || 'admin',
+            password: process.env.MQTT_BROKER_PASSWORD || 'admin',
+            clientId: process.env.MQTT_CLIENT_ID || 'smema-simulator',
             clean: true,
             reconnectPeriod: 5000,
             connectTimeout: 30 * 1000

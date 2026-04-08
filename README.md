@@ -4,9 +4,10 @@ Parametrik SMT (Surface-Mount Technology) hattı SMEMA trafiği üreteci. IoTrac
 `new_smt_analysis` consumer'ı için MQTT üzerinden gerçekçi gateway mesajları
 yayınlar — demo, MES/OEE testi ve regresyon doğrulama için.
 
-İki entry point sunar:
+Üç entry point sunar:
 
-- **`runner.js`** — config dosyalarından parametrik senaryo üretimi + MQTT publish
+- **`runner.js`** — config dosyalarından parametrik senaryo üretimi + MQTT publish (CLI)
+- **`server.js`** — REST HTTP API (frontend / başka iç araçlar için, [HTTP Server](#http-server) bölümüne bak)
 - **`app.js`** — legacy JSON playback (`smema_data.json` veya MongoDB raw logs)
 
 ---
@@ -26,9 +27,10 @@ yayınlar — demo, MES/OEE testi ve regresyon doğrulama için.
 7. [Reporter (rapor altyapısı)](#reporter-rapor-altyapısı)
 8. [Mevcut senaryolar](#mevcut-senaryolar)
 9. [Legacy playback (`app.js`)](#legacy-playback-appjs)
-10. [Proje yapısı](#proje-yapısı)
-11. [Terimler sözlüğü (Türkçe)](#terimler-sözlüğü-türkçe)
-12. [Sorun giderme](#sorun-giderme)
+10. [HTTP Server](#http-server)
+11. [Proje yapısı](#proje-yapısı)
+12. [Terimler sözlüğü (Türkçe)](#terimler-sözlüğü-türkçe)
+13. [Sorun giderme](#sorun-giderme)
 
 ---
 
@@ -663,6 +665,95 @@ npm start
 > **Not:** `app.js` ek olarak `DataRetriever.filterJSONData(data, 2)` ile
 > "max 2 same-value" dedup uygular. Engine zaten dedup yaptığı için bu
 > filtre sonuçta no-op olur (705→705) ama eski MongoDB export'larda gerekli.
+
+---
+
+## HTTP Server
+
+`runner.js` ve `wizard.js` CLI/terminal odaklı. Eğer simülatörü **frontend'den** veya **başka bir iç araçtan** REST üzerinden kullanmak istersen `src/server.js` Express HTTP API'si var.
+
+### Başlatma
+
+```bash
+npm run server          # production
+npm run server:dev      # nodemon ile auto-reload
+```
+
+Default port `7070`. Çıktı:
+
+```
+[simulator] listening on http://localhost:7070
+[simulator] CORS origins: http://localhost:3000, http://192.168.6.31:3000
+[simulator] live publish: disabled (set SIMULATOR_ALLOW_LIVE_PUBLISH=true to enable)
+```
+
+### Environment variables
+
+| Değişken | Default | Açıklama |
+|---|---|---|
+| `SIMULATOR_PORT` | `7070` | HTTP dinleme portu |
+| `SIMULATOR_CORS_ORIGIN` | `http://localhost:3000,http://192.168.6.31:3000` | Comma-separated CORS allowed origins |
+| `SIMULATOR_ALLOW_LIVE_PUBLISH` | `false` | `true` olmadıkça canlı (test mode olmayan) MQTT publish 403 döndürür |
+
+### Endpoint'ler
+
+| Method | Path | Açıklama |
+|---|---|---|
+| `GET` | `/health` | `{ ok, version, uptimeSec, activeRunId, allowLivePublish }` |
+| `GET` | `/scenarios` | `{ scenarios: string[] }` — mevcut config dosyalarının adları |
+| `GET` | `/scenarios/:name` | `{ config }` — belirli bir senaryonun tam config'i (line hariç) |
+| `POST` | `/scenarios` | Yeni config kaydet. Body: `{ name, description?, run, output, mqtt, noise, events, overwrite? }` |
+| `GET` | `/handlers` | `{ handlers: HandlerSchema[] }` — event tipleri + field tanımları (frontend wizard için) |
+| `GET` | `/line` | `{ gateways, machines, initialPinStates }` — hat topolojisi |
+| `POST` | `/runs` | Yeni run başlat. Body: `{ scenario?, config?, dryRun, force, modeOverride, speedOverride, testMode }`. 202 + `{ runId }` döner |
+| `GET` | `/runs` | `?limit=20` — son N run özeti |
+| `GET` | `/runs/:runId` | Run status + (tamamlandıysa) tam Reporter raporu |
+
+### POST /runs body örneği
+
+```bash
+# Mevcut senaryoyu dry-run et
+curl -X POST http://localhost:7070/runs \
+  -H "Content-Type: application/json" \
+  -d '{"scenario":"normal","dryRun":true}'
+
+# Test mode'da gerçekten yayınla
+curl -X POST http://localhost:7070/runs \
+  -H "Content-Type: application/json" \
+  -d '{"scenario":"bottleneck-m5","dryRun":false,"testMode":true}'
+
+# Override mode + speed
+curl -X POST http://localhost:7070/runs \
+  -H "Content-Type: application/json" \
+  -d '{"scenario":"normal","dryRun":true,"modeOverride":"accelerated","speedOverride":60}'
+```
+
+### Concurrency
+
+**1 run at a time.** İkinci `POST /runs` aktif run varken `409 Conflict` döner. Sebep: realtime modda runlar saatlerce sürebilir, paralel runlar MQTT timing'ini bozar. Frontend bu durumu polling ile yakalar ve butonu disable eder.
+
+### Live publish guard
+
+`SIMULATOR_ALLOW_LIVE_PUBLISH` env değeri `true` olmadıkça, server `dryRun=false` + `testMode=false` kombinasyonunu **403 ile reddeder**:
+
+```json
+{
+  "error": "Live MQTT publish is disabled",
+  "details": { "hint": "Set SIMULATOR_ALLOW_LIVE_PUBLISH=true on the simulator to enable" }
+}
+```
+
+Bu çift katmanlı koruma için: server-side hard stop + frontend'de PublishDialog 2-tıklama. Production verisini yanlışlıkla bozma riskini sıfırlar. Demo veya kontrollü test ortamında env flag'ini açarak canlı yayını etkinleştir.
+
+### Run history
+
+In-memory, son 20 run. Server restart'ta kaybolur (demo için kabul edilebilir). Persistent disk yazımı follow-up PR.
+
+### Limitations
+
+- MQTT broker hardcoded (`134.122.68.112:1883`) — `src/mqtt/MQTTClient.js`
+- Authentication yok — sadece güvenli (trusted) network'lerde çalıştır
+- 1 concurrent run
 
 ---
 
